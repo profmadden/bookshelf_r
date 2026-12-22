@@ -111,6 +111,16 @@ pub enum Orientation {
     FW,
 }
 
+#[derive(PartialEq, Eq, Clone, Copy)]
+pub enum Celltype {
+    Cell,
+    Macro,
+    Softmacro,
+    Pad,
+    Group,
+    Fill,
+}
+
 impl fmt::Display for Orientation {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
@@ -195,25 +205,44 @@ pub struct Cell {
     // pub x: f32,
     // pub y: f32,
     pub pins: Vec<PinInstance>,
-    pub terminal: bool,
+    pub celltype: Celltype,
+    // pub terminal: bool,
     pub soft: Option<SoftSize>,
     pub fixed_location: Option<Point>,
-    pub is_macro: bool,
-    pub is_soft: bool,
+    // pub is_macro: bool,
+    // pub is_soft: bool,
     pub can_rotate: bool,
     /// Used to mark cells for display as needed
     pub tag: usize,
+    pub contents: Vec<usize> // Elements contained with this, if a group.
 }
 
 impl Cell {
     pub fn area(&self) -> f32 {
         self.h * self.w
     }
+    pub fn is_macro(&self) -> bool {
+        self.celltype == Celltype::Macro || self.celltype == Celltype::Softmacro
+    }
+    pub fn is_cell(&self) -> bool {
+        self.celltype == Celltype::Cell
+    }
+    pub fn is_pad(&self) -> bool {
+        self.celltype == Celltype::Pad
+    }
+    pub fn in_fill(&self) -> bool {
+        self.celltype == Celltype::Fill
+    }
+    pub fn is_group(&self) -> bool {
+        self.celltype == Celltype::Group
+    }
 }
 
 pub struct Net {
     pub name: String,
     pub pins: Vec<PinRef>,
+    pub weight: f32,
+    pub fixed: bbox::BBox,
 }
 
 pub struct Macro {
@@ -611,7 +640,7 @@ impl BookshelfCircuit {
                 continue;
             }
 
-            if self.cells[i].terminal {
+            if self.cells[i].is_pad() {
                 // pst.add_text(self.cellpos[i].x, self.cellpos[i].y, self.cells[i].name.clone());
                 pst.add_box(
                     self.cellpos[i].x - 1.0,
@@ -634,9 +663,9 @@ impl BookshelfCircuit {
 
             let x = self.cellpos[i].x + 0.4;
             let y = self.cellpos[i].y + 1.5;
-            if !self.cells[i].terminal {
-                if (display.cell_labels && !self.cells[i].is_macro)
-                    || (display.macro_labels && self.cells[i].is_macro)
+            if !self.cells[i].is_pad() {
+                if (display.cell_labels && !self.cells[i].is_macro())
+                    || (display.macro_labels && self.cells[i].is_macro())
                 {
                     pst.add_text(x, y, self.cells[i].name.clone());
                 }
@@ -662,7 +691,7 @@ impl BookshelfCircuit {
         );
         // pst.set_color(0.4, 0.4, 1.0, 1.0);
         for i in 0..self.cells.len() {
-            if self.cells[i].terminal || self.cells[i].is_macro {
+            if self.cells[i].is_pad() || self.cells[i].is_macro() {
                 continue;
             }
             if display.display_layer != None
@@ -696,7 +725,7 @@ impl BookshelfCircuit {
             );
         }
         for i in 0..self.cells.len() {
-            if self.cells[i].terminal || !self.cells[i].is_macro {
+            if self.cells[i].is_pad() || !self.cells[i].is_macro() {
                 continue;
             }
             if display.display_layer != None
@@ -779,9 +808,9 @@ impl BookshelfCircuit {
                 continue;
             }
 
-            if !self.cells[i].terminal {
-                if (self.cells[i].is_macro && display.macro_labels)
-                    || (!self.cells[i].is_macro && display.cell_labels)
+            if !self.cells[i].is_pad() {
+                if (self.cells[i].is_macro() && display.macro_labels)
+                    || (!self.cells[i].is_macro() && display.cell_labels)
                 {
                     pst.add_text(
                         self.cellpos[i].x + 1.0,
@@ -1085,10 +1114,10 @@ impl BookshelfCircuit {
         let mut row_area = 0.0;
 
         for i in 0..self.cells.len() {
-            if self.cells[i].terminal {
+            if self.cells[i].is_pad() {
                 num_terminal += 1;
             } else {
-                if self.cells[i].is_macro {
+                if self.cells[i].is_macro() {
                     num_macro += 1;
                     macro_area += self.cells[i].area();
                 } else {
@@ -1233,15 +1262,15 @@ impl BookshelfCircuit {
         bc.num_macros = 0;
         bc.num_terminals = 0;
         for c in &mut bc.cells {
-            if c.terminal {
+            if c.is_pad() {
                 bc.num_terminals += 1;
             } else {
                 if c.h > bc.row_height {
                     bc.num_macros += 1;
-                    c.is_macro = true;
+                    c.celltype = Celltype::Macro;
                 } else {
                     bc.num_cells += 1;
-                    c.is_macro = false;
+                    c.celltype = Celltype::Cell;
                 }
             }
         }
@@ -1323,13 +1352,15 @@ impl BookshelfCircuit {
                     // x: 0.0,
                     // y: 0.0,
                     pins: Vec::new(),
-                    terminal: isterminal,
+                    // terminal: isterminal,
+                    celltype: Celltype::Cell,
                     soft: None,
                     fixed_location: None,
-                    is_macro: false,
-                    is_soft: false,
+                    // is_macro: false,
+                    //is_soft: false,
                     can_rotate: false,
                     tag: 0,
+                    contents: Vec::new(),
                 };
 
                 self.cells.push(c);
@@ -1361,14 +1392,14 @@ impl BookshelfCircuit {
         writeln!(&mut f, "# Generated by bookshelf_r").unwrap();
         let mut num_fixed = 0;
         for i in 0..self.cells.len() {
-            if self.cells[i].terminal {
+            if self.cells[i].is_pad() {
                 num_fixed += 1;
             }
         }
         writeln!(&mut f, "NumNodes : {}", self.cells.len()).unwrap();
         writeln!(&mut f, "NumTerminals : {}", num_fixed).unwrap();
         for c in &self.cells {
-            if c.terminal {
+            if c.is_pad() {
                 writeln!(&mut f, "{}  {} {} terminal", c.name, c.w, c.h).unwrap();
             } else {
                 writeln!(&mut f, "{}  {} {}", c.name, c.w, c.h).unwrap();
@@ -1382,14 +1413,14 @@ impl BookshelfCircuit {
         writeln!(&mut f, "# Generated by bookshelf_r").unwrap();
         let mut num_fixed = 0;
         for i in 0..self.cells.len() {
-            if self.cells[i].is_macro || self.cells[i].terminal {
+            if self.cells[i].is_macro() || self.cells[i].is_pad() {
                 num_fixed += 1;
             }
         }
         writeln!(&mut f, "NumNodes : {}", self.cells.len()).unwrap();
         writeln!(&mut f, "NumTerminals : {}", num_fixed).unwrap();
         for c in &self.cells {
-            if c.is_macro || c.terminal {
+            if c.is_macro() || c.is_pad() {
                 writeln!(&mut f, "{}  {} {} terminal", c.name, c.w, c.h).unwrap();
             } else {
                 writeln!(&mut f, "{}  {} {}", c.name, c.w, c.h).unwrap();
@@ -1501,6 +1532,8 @@ impl BookshelfCircuit {
                 let mut net = Net {
                     name: nn.clone(),
                     pins: Vec::with_capacity(nd),
+                    weight: 1.0,
+                    fixed: BBox::new(),
                 };
 
                 for p in 0..nd {
@@ -1695,7 +1728,7 @@ impl BookshelfCircuit {
         }
         for i in 0..self.cells.len() {
             let c = &self.cells[i];
-            if !c.terminal {
+            if !c.is_pad() {
                 writeln!(
                     &mut f,
                     "{}  {} {} : {}",
@@ -1733,7 +1766,7 @@ impl BookshelfCircuit {
         }
         for i in 0..self.cells.len() {
             let c = &self.cells[i];
-            if !c.terminal {
+            if !c.is_pad() {
                 writeln!(
                     &mut f,
                     "{}  {} {} {} {} {} {} : {}",
@@ -1777,7 +1810,7 @@ impl BookshelfCircuit {
         }
         for i in 0..self.cells.len() {
             let c = &self.cells[i];
-            if c.is_macro || c.terminal {
+            if c.is_macro() || c.is_pad() {
                 writeln!(
                     &mut f,
                     "{}  {} {} : {} /FIXED",
@@ -1805,7 +1838,7 @@ impl BookshelfCircuit {
         for i in 0..self.cells.len() {
             let c = &self.cells[i];
 
-            if c.terminal {
+            if c.is_pad() {
                 writeln!(
                     &mut f,
                     "{}  {} {} : {} /FIXED",
@@ -1981,7 +2014,7 @@ impl BookshelfCircuit {
     pub fn cell_area(&self) -> f32 {
         let mut tot_area = 0.0;
         for c in &self.cells {
-            if c.terminal {
+            if c.is_pad() {
                 // tot_pads = tot_pads + 1;
             } else {
                 tot_area = tot_area + c.area();
@@ -1993,7 +2026,7 @@ impl BookshelfCircuit {
     pub fn cell_bounds(&self) -> BBox {
         let mut bb = BBox::new();
         for c in 0..self.cells.len() {
-            if !self.cells[c].terminal {
+            if !self.cells[c].is_pad() {
                 bb.addpoint(self.cellpos[c].x, self.cellpos[c].y);
                 bb.addpoint(
                     self.cellpos[c].x + self.cells[c].w,
@@ -2015,7 +2048,7 @@ impl BookshelfCircuit {
         let mut tot_pads = 0;
         let mut tot_area = 0.0;
         for c in &self.cells {
-            if c.terminal {
+            if c.is_pad() {
                 tot_pads = tot_pads + 1;
             } else {
                 tot_area = tot_area + c.area();
@@ -2273,7 +2306,7 @@ impl BookshelfCircuit {
     /// Moves all pins for all cells (or macros) to the center.
     pub fn centerpins(&mut self) {
         for i in 0..self.cells.len() {
-            if !self.cells[i].terminal {
+            if !self.cells[i].is_pad() {
                 self.centerpin(i);
             }
         }
@@ -2308,7 +2341,7 @@ impl BookshelfCircuit {
     pub fn circuit_bounds(&self) -> BBox {
         let mut result = self.core(); // Get the bounds of the placement area
         for c in 0..self.cells.len() {
-            if self.cells[c].terminal {
+            if self.cells[c].is_pad() {
                 continue;
             }
             let cp = &self.cellpos[c];
@@ -2322,7 +2355,7 @@ impl BookshelfCircuit {
         let mut core = self.core();
         let mut total = 0.0;
         for i in 0..self.cells.len() {
-            if self.cells[i].terminal == false {
+            if self.cells[i].is_pad() == false {
                 total = total + self.cells[i].area();
             }
         }
@@ -2350,7 +2383,7 @@ impl BookshelfCircuit {
         let mut core = self.core();
         let mut total = 0.0;
         for i in 0..self.cells.len() {
-            if self.cells[i].terminal == false {
+            if self.cells[i].is_pad() == false {
                 total = total + self.cells[i].area();
             }
         }
@@ -2377,7 +2410,7 @@ impl BookshelfCircuit {
     pub fn expand(&mut self) {
         let mut bb = BBox::new();
         for i in 0..self.cells.len() {
-            if self.cells[i].terminal {
+            if self.cells[i].is_pad() {
                 continue;
             }
             bb.addpoint(self.cellpos[i].x, self.cellpos[i].y);
@@ -2399,7 +2432,7 @@ impl BookshelfCircuit {
         // Now go through and distribute the space
         bb = BBox::new();
         for i in 0..self.cells.len() {
-            if self.cells[i].terminal {
+            if self.cells[i].is_pad() {
                 continue;
             }
             // How far along the original spacing line
@@ -2441,8 +2474,8 @@ impl BookshelfCircuit {
         let mut bc = BookshelfCircuit::new();
         bc.read_blocknodes(path.with_file_name(blockf).as_path());
         for i in 0..bc.cells.len() {
-            if !bc.cells[i].terminal {
-                bc.cells[i].is_macro = true;
+            if !bc.cells[i].is_pad() {
+                bc.cells[i].celltype = Celltype::Macro;
             }
         }
         bc.read_nets(path.with_file_name(netf).as_path());
@@ -2506,13 +2539,15 @@ impl BookshelfCircuit {
                             min_aspect: 0.0,
                             max_aspect: 0.0,
                             pins: Vec::new(),
-                            terminal: false,
+                            celltype: Celltype::Macro,
+                            // terminal: false,
                             soft: None,
                             fixed_location: None,
-                            is_macro: false,
-                            is_soft: false,
+                            // is_macro: false,
+                            // is_soft: false,
                             can_rotate: false,
                             tag: 0,
+                            contents: Vec::new(),
                         };
                         self.cells.push(c);
                         let cp = Point {
@@ -2538,13 +2573,15 @@ impl BookshelfCircuit {
                             min_aspect: min_aspect,
                             max_aspect: max_aspect,
                             pins: Vec::new(),
-                            terminal: false,
+                            celltype: Celltype::Softmacro,
+                            // terminal: false,
                             soft: None,
                             fixed_location: None,
-                            is_macro: true,
-                            is_soft: true,
+                            // is_macro: true,
+                            // is_soft: true,
                             can_rotate: true,
                             tag: 0,
+                            contents: Vec::new(),
                         };
                         self.cells.push(c);
                         let cp = bbox::Point {
@@ -2570,13 +2607,15 @@ impl BookshelfCircuit {
                             min_aspect: 0.0,
                             max_aspect: 0.0,
                             pins: Vec::new(),
-                            terminal: true,
+                            celltype: Celltype::Pad,
+                            // terminal: true,
                             soft: None,
                             fixed_location: None,
-                            is_macro: false,
-                            is_soft: false,
+                            // is_macro: false,
+                            // is_soft: false,
                             can_rotate: true,
                             tag: 0,
+                            contents: Vec::new(),
                         });
                         self.cellpos.push(Point {
                             x: 0.0,

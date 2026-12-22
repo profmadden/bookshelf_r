@@ -250,7 +250,7 @@ fn main() {
             println!("Moving macros and terminals to the second layer");
             // If we have a layer number set, move all the macros and pads to layer 1.
             for i in 0..bc.cells.len() {
-                if bc.cells[i].terminal || bc.cells[i].is_macro {
+                if bc.cells[i].is_pad() || bc.cells[i].is_macro() {
                     bc.cellpos[i].z = 1.0;
                 }
             }
@@ -300,7 +300,7 @@ fn main() {
     println!("Deadspace:           {deadspace}");
 }
 
-use bookshelf_r::bookshelf::Cell;
+use bookshelf_r::bookshelf::{Cell, Celltype};
 use bookshelf_r::bookshelf::Orientation;
 use pstools::PSTool;
 use scan_fmt::parse::scan;
@@ -336,13 +336,15 @@ pub fn flipdemo() {
         min_aspect: 0.0,
         max_aspect: 0.0,
         pins: Vec::new(),
-        terminal: false,
+        celltype: Celltype::Cell,
+        // terminal: false,
         soft: None,
         fixed_location: None,
-        is_macro: false,
-        is_soft: false,
+        // is_macro: false,
+        // is_soft: false,
         can_rotate: true,
         tag: 0,
+        contents: Vec::new(),
     };
     c.pins.push(PinInstance {
         name: "a".to_string(),

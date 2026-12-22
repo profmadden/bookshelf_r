@@ -84,3 +84,26 @@ Adding in function to display a net.
 Now have some good display routines.  Can show macro
 and pad pins, displaying a net will label each of the
 pins, along with the net HPWL.
+
+### 20261222
+
+Will do some surgery - add in weighting for nets,
+potential external fixed bounding box on each
+net (useful to track pins outside a set of cells
+that are being optimized).  For example, if we
+cluster a subset of cells to feed them into a
+hierarchical placement step, the cells and pins outside
+of the subset might have more than one external
+"fixed" pin.  So -- a bounding box makes sense.
+
+Individual blocks will get a type (standard cell,
+macro, group, pad), and blocks will be able to have
+a list of contents (if it's a cluster, then the contents
+will be a list of the block IDs).
+
+I'll update the rendering to add a corner stripe that
+indicates block orientation, N, S, E, W, FN, FS, FE, FW.
+
+This will break a bunch of stuff, particularly in
+legalize and fscr_r, so I'll have to fix that.
+
