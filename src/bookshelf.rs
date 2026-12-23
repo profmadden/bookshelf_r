@@ -121,6 +121,12 @@ pub enum Celltype {
     Fill,
 }
 
+impl Default for Celltype {
+    fn default() -> Celltype {
+        Celltype::Cell
+    }
+}
+
 impl fmt::Display for Orientation {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
@@ -189,6 +195,34 @@ pub struct SoftSize {
     pub alt_sizes: Vec<AltSize>,
 }
 
+// impl Default for Cell {
+//     fn default() -> Cell {
+//         Cell {
+//             name: "".to_string(),
+//             w: 0.0,
+//             h: 0.0,
+//             original_h: 0.0,
+//             original_w: 0.0,
+//             min_aspect: 1.0,
+//             max_aspect: 1.0,
+//             pins: Vec::new(),
+//             celltype: Celltype::Cell,
+//             soft: None,
+//             fixed_location: None,
+//             can_rotate: false,
+//             tag: 0,
+//             tag2: 0,
+//             aux: 0.0,
+//             contents: Vec::new(),
+//         }
+//     }
+// }
+
+// Seems like default values are not happening as expected?
+// Whatever, man.
+use derivative::Derivative;
+#[derive(Derivative)]
+#[derive(Default)]
 pub struct Cell {
     pub name: String,
     pub w: f32,
@@ -198,22 +232,38 @@ pub struct Cell {
     /// we update the w and h fields (using the original
     /// native h and w), and also change the dx and dy
     /// of pins as necessary
+    #[derivative(Default(value = "0.0"))]
     pub original_w: f32,
+    #[derivative(Default(value = "0.0"))]    
     pub original_h: f32,
+    #[derivative(Default(value = "1.0"))]    
     pub min_aspect: f32, // Limits of aspect ratios
+    #[derivative(Default(value = "1.0"))]
     pub max_aspect: f32,
     // pub x: f32,
     // pub y: f32,
+    #[derivative(Default(value = "Vec::new()"))]        
     pub pins: Vec<PinInstance>,
+    #[derivative(Default(value = "Celltype::Cell"))]        
     pub celltype: Celltype,
     // pub terminal: bool,
+    #[derivative(Default(value = "None"))]    
     pub soft: Option<SoftSize>,
+    #[derivative(Default(value = "None"))]        
     pub fixed_location: Option<Point>,
     // pub is_macro: bool,
     // pub is_soft: bool,
+    #[derivative(Default(value = "false"))]        
     pub can_rotate: bool,
-    /// Used to mark cells for display as needed
+    /// Used to mark cells for display as needed.  Second tag just in case,
+    /// and an auxilary float
+    #[derivative(Default(value = "0"))]
     pub tag: usize,
+    #[derivative(Default(value = "0"))]
+    pub tag2: usize,
+    #[derivative(Default(value = "0"))]
+    pub aux: f32,
+    #[derivative(Default(value = "Vec::new()"))]
     pub contents: Vec<usize> // Elements contained with this, if a group.
 }
 
@@ -1361,6 +1411,7 @@ impl BookshelfCircuit {
                     can_rotate: false,
                     tag: 0,
                     contents: Vec::new(),
+                    ..Default::default()
                 };
 
                 self.cells.push(c);
@@ -2548,6 +2599,7 @@ impl BookshelfCircuit {
                             can_rotate: false,
                             tag: 0,
                             contents: Vec::new(),
+                            ..Default::default()
                         };
                         self.cells.push(c);
                         let cp = Point {
@@ -2582,6 +2634,7 @@ impl BookshelfCircuit {
                             can_rotate: true,
                             tag: 0,
                             contents: Vec::new(),
+                            ..Default::default()
                         };
                         self.cells.push(c);
                         let cp = bbox::Point {
@@ -2616,6 +2669,7 @@ impl BookshelfCircuit {
                             can_rotate: true,
                             tag: 0,
                             contents: Vec::new(),
+                            ..Default::default()
                         });
                         self.cellpos.push(Point {
                             x: 0.0,

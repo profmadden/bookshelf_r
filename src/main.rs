@@ -345,7 +345,9 @@ pub fn flipdemo() {
         can_rotate: true,
         tag: 0,
         contents: Vec::new(),
+        ..Default::default()
     };
+    
     c.pins.push(PinInstance {
         name: "a".to_string(),
         dx: 6.0,
